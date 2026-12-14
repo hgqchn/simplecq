@@ -1,0 +1,89 @@
+# ============================================================
+# SimpleCQ — .gitignore
+# 约定：入库 = 引擎源码 + 3rd-party + 模板 + 文档 + 训练脚本
+#       不入库 = 本机构建产物、具体模型开发目录、实验目录、本地备份
+# ============================================================
+
+# ---------- 1. 构建产物（引擎） ----------
+/bin/
+/build/
+/build_vs/
+/builds/
+/out/
+/.vs/
+/.cache/
+
+# ---------- 2. 具体模型开发目录（本机自研，不入库） ----------
+/models/car_phy/
+/models/car_move/
+/models/car_rule/
+/models/test/
+/models/assembled_models/car/
+/models/assembled_models/car_rule/
+/models/assembled_models/test/
+
+# 任何模型目录下的构建产物与运行文件（模板脚本新建的模型同样适用）
+/models/*/build/
+/models/*/bin/
+/models/assembled_models/*/build/
+/models/assembled_models/*/bin/
+
+# ---------- 3. 实验目录 ----------
+/experiments/
+
+# ---------- 4. 本地备份 / 临时文件 / 工具目录 ----------
+/.backup/
+/.workbuddy/
+.tmp_doc02_sec4.md
+*.tmp
+*.bak
+
+# ---------- 5. 编译中间产物 ----------
+*.obj
+*.o
+*.exp
+*.pdb
+*.ilk
+*.idb
+*.tlog
+*.log
+*.exe
+*.dll
+*.pb.h
+*.pb.cc
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+*.vcxproj
+*.vcxproj.filters
+*.sln
+*.user
+*.suo
+
+# ---------- 6. Python ----------
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# ---------- 7. 打包文件 ----------
+*.zip
+*.7z
+*.tar
+*.gz
+
+# ---------- 8. 保留：3rd-party 随仓库提供的预编译依赖 ----------
+# 上面忽略 *.dll / *.exe 等，这里把 3rd-party 里的 mimalloc 预编译包重新纳入，
+# 否则别人克隆后 find_package(mimalloc) 找不到，根 CMakeLists 无法配置。
+!/3rd-party/
+!/3rd-party/**/*.dll
+!/3rd-party/**/*.lib
+!/3rd-party/**/*.exe
+!/3rd-party/**/*.pdb
+
+# ---------- 9. 保留：上游原始配置示例 ----------
+!/config_examples/
+
+# ---------- 10. 保留：组合模型脚手架模板 DLL ----------
+# new_assembled_model.ps1 会复制这两个文件到新建的组合模型目录，缺了脚本会报错。
+!/models/mymodel.dll
+!/models/assembled_models/mymodel.dll

@@ -1,0 +1,58 @@
+# =============================================================================
+#  【模板】组合模型描述文件 assemble.yml
+# =============================================================================
+#  用法：复制到 assembled_models\<组合模型名>\，与 mymodel.dll 同目录
+#        （文件名硬编码为 assemble.yml，组合模型从自身所在目录读取）。
+#        或用脚本：
+#            powershell -ExecutionPolicy Bypass -File D:\simplecq\models\assembled_models\new_assembled_model.ps1 -Name my_assembled
+#
+#  写完对照 AGENTS.md「组合关系」一节核对：
+#    - 顶层必须含 config / models / init_convert / input_convert / output_convert
+#    - dll_name 必须是 string，且写【正斜杠绝对路径】（反斜杠 / 裸文件名 / ./ 都会 load dll error）
+#    - model_name 必须是 string 且不重名；init_convert[].to / input_convert[].to 必须在 model_name 中
+#    - output_convert[] 必须有 from；values 里 name 与 src_name/dst_name 互斥、二者必居其一
+# =============================================================================
+
+config:
+    # 可选：SetInput 收到含该键的数据即重建全部子模型（RL 的 episode reset）
+    restart_key: restart
+    # 可选：输入里带该键时只接受同阵营数据（子模型需输出该键，例如 side）
+    side_filter: side
+    # 可选：子模型日志转发级别，0 = 全部转发
+    log_level: 0
+
+models:
+    -   dll_name: "D:/simplecq/models/<原子模型目录>/bin/<原子模型DLL>.dll"
+        model_name: sub1                 # 逻辑名，后续 convert 用
+        output_movable: false            # 保守写 false
+    -   dll_name: "D:/simplecq/models/<原子模型目录>/bin/<原子模型DLL>.dll"
+        model_name: sub2
+        output_movable: false
+
+# 根模型初始化数据 -> 子模型
+init_convert:
+    -   to: sub1
+        values:
+            - {name: xxx}
+    -   to: sub2
+        values:
+            - {name: yyy}
+
+# 引擎主题分发的数据 -> 子模型
+input_convert:
+    -   to: sub1
+        values:
+            - {name: SomeInput}
+
+# 子模型 -> root，或 -> 另一个子模型
+output_convert:
+    # 只写 from：声明该子模型的标准输出字段
+    -   from: sub1
+        values:
+            - {name: SomeOutput}              # 原名直通
+            - {src_name: A, dst_name: B}      # 改名（与 name 互斥，不能同写）
+    # from + to：子模型之间直通
+    -   from: sub2
+        to: sub1
+        values:
+            - {src_name: ActionId, dst_name: Command}

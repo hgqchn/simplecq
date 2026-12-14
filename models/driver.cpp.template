@@ -1,0 +1,74 @@
+// {{MODEL_NAME}}：一句话说明这个模型做什么。
+// 初始化参数（由 assemble.yml 的 init_convert 或想定的 init_value 传入）：xxx / yyy
+// 输入：...    输出：...
+//
+// 接口遵循 simplecq 的 CSModelObject（D:\simplecq\src\csmodel_base.h）。
+// 注意：同一 model_type 的多个实例共享同一个 DLL 模块，每实例状态必须放对象成员，不要用 static。
+// 导出：两个 C 函数用 {{MODEL_NAME}}_export.h 里的宏导出，CMake 目标名必须保持 {{MODEL_NAME}}
+//       （CMake 才会自动定义 {{MODEL_NAME}}_EXPORTS，宏才会走 dllexport）。
+
+#include "csmodel_base.h"
+#include "{{MODEL_NAME}}_export.h"
+
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+
+namespace {
+
+class MyModel : public CSModelObject {
+  public:
+    bool Init(const std::unordered_map<std::string, std::any> &value) override {
+        auto getDouble = [&value](const char *key, double fallback) {
+            auto it = value.find(key);
+            return it == value.end() ? fallback : std::any_cast<double>(it->second);
+        };
+        param_ = getDouble("xxx", 0.0);
+        frame_ = 0;
+        SetState(CSInstanceState::IS_INITIALIZED);
+        WriteLog("{{MODEL_NAME}} init, side=" + std::to_string(GetForceSideID()), 2);
+        return true;
+    }
+
+    bool SetInput(const std::unordered_map<std::string, std::any> &value) override {
+        // 只在字段存在时更新；不存在的字段不要覆盖上一帧的值
+        if (auto it = value.find("SomeInput"); it != value.end()) {
+            input_ = std::any_cast<double>(it->second);
+        }
+        return true;
+    }
+
+    bool Tick(double time) override {
+        // 每帧重建输出，供紧随其后的 GetOutput 发布
+        params_.clear();
+        state_ += time;
+        params_.emplace("SomeOutput", std::any(state_));
+        params_.emplace("side", std::any(static_cast<uint16_t>(GetForceSideID())));
+        ++frame_;
+        return true;
+    }
+
+    std::unordered_map<std::string, std::any> *GetOutput() override {
+        params_.emplace("ForceSideID", std::any(GetForceSideID()));
+        params_.emplace("State", std::any(static_cast<uint16_t>(GetState())));
+        return &params_;
+    }
+
+  private:
+    double param_ = 0.0;
+    double input_ = 0.0;
+    double state_ = 0.0;
+    uint64_t frame_ = 0;
+};
+
+} // namespace
+
+extern "C" {{MODEL_NAME_UPPER}}_EXPORT CSModelObject *CreateModelObject() { return new MyModel(); }
+
+extern "C" {{MODEL_NAME_UPPER}}_EXPORT void DestroyMemory(void *mem, bool is_array) {
+    if (is_array) {
+        delete[] static_cast<MyModel *>(mem);
+    } else {
+        delete static_cast<MyModel *>(mem);
+    }
+}

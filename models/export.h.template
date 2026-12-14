@@ -1,0 +1,28 @@
+#ifndef {{MODEL_NAME_UPPER}}_EXPORT_H
+#define {{MODEL_NAME_UPPER}}_EXPORT_H
+
+// 导出宏：CMake 会为 SHARED 库目标自动定义 <目标名>_EXPORTS。
+// 目标名 = 模型名（{{MODEL_NAME}}），所以构建本 DLL 时走 dllexport，被别人包含时走 dllimport。
+// 注意：一旦把 CMake 里的目标名改成别的名字，<目标名>_EXPORTS 就不会定义，
+//       下面的宏会退化成 dllimport，表现为链接错误或导出表里没有符号。
+
+#ifdef {{MODEL_NAME}}_STATIC_DEFINE
+#  define {{MODEL_NAME_UPPER}}_EXPORT
+#  define {{MODEL_NAME_UPPER}}_NO_EXPORT
+#else
+#  ifndef {{MODEL_NAME_UPPER}}_EXPORT
+#    ifdef {{MODEL_NAME}}_EXPORTS
+        /* 正在构建这个库 */
+#      define {{MODEL_NAME_UPPER}}_EXPORT __declspec(dllexport)
+#    else
+        /* 正在使用这个库 */
+#      define {{MODEL_NAME_UPPER}}_EXPORT __declspec(dllimport)
+#    endif
+#  endif
+
+#  ifndef {{MODEL_NAME_UPPER}}_NO_EXPORT
+#    define {{MODEL_NAME_UPPER}}_NO_EXPORT
+#  endif
+#endif
+
+#endif /* {{MODEL_NAME_UPPER}}_EXPORT_H */

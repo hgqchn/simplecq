@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+service CQAgent {
+    rpc GetOutput(OutputRequest) returns (OutputReply) {}
+    rpc SendInput(InputRequest) returns (InputReply) {}
+}
+
+message OutputRequest {
+    bool success = 1;
+}
+
+message OutputReply {
+    string message = 1;
+}
+
+message InputRequest {
+    bool finish = 1;
+    string message = 2;
+}
+
+message InputReply {
+    bool success = 1;
+}
