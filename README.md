@@ -1,10 +1,10 @@
 # SimpleCQ 完整说明（合并版）
 
-> 本文件由仓库内原有文档合并而成。**原文档已在合并后删除**（`README_zh.md`、`doc\`、`docs\01`、`docs\04`、`docs\README.md`、`experiments\` 及其三个子目录的 README）：
+> 本文件由仓库内原有文档合并而成。**原文档已在合并后删除**：
 >
 > | 已合并并删除的原文档 | 内容 |
 > |---|---|
-> | `README_zh.md` | 上游项目概述、运行时架构、构建与控制台用法 |
+> | `readme.md`、`README_zh.md` | 上游项目概述、运行时架构、构建与控制台用法 |
 > | `doc/README_Detailed.md` | 引擎详细说明、组合模型描述文件、性能分析 |
 > | `doc/SimpleCQ .md`（+ `doc/image.png`） | 源码文件逐个说明 |
 > | `docs/01-部署与使用.md` | 本机部署、目录结构、缺失 DLL、源码构建实测 |
@@ -12,10 +12,31 @@
 > | `docs/README.md` | 本机文档索引 |
 > | `experiments/README.md`、`experiments/*/README.md` | 三个车辆实验的接线、实测结果与已知限制 |
 >
-> 仍在使用的文档：`AGENTS.md`（两类 yml 的校验规则与仓库目录约定）、`docs/02-开发新模型.md`。
+> 仍在使用的文档：`AGENTS.md`（两类 yml 的校验规则与仓库目录约定）、`docs/开发新模型.md`。
 >
 > 合并时补入了 2026-12-14 现状核对结果（mimalloc 依赖位置、模型目录布局等）。
-> 开发新模型见 [docs/02-开发新模型.md](docs/02-开发新模型.md)。
+> 开发新模型见 [docs/开发新模型.md](docs/开发新模型.md)。
+
+---
+
+## 0. 相对上游的改动
+
+本仓库是 [NanaGlutamate/simplecq](https://github.com/NanaGlutamate/simplecq) 的 fork，基线为上游 master `821a9ef`（2026-06-23）。相对上游的改动集中在**文档、本机依赖适配与模型开发脚手架**，引擎核心逻辑（`src/engine/`、`src/model.cpp`、`src/dllop.cpp` 等）未改。
+
+| 类别 | 改动 |
+|---|---|
+| 修改（3） | `src/config.hpp`（修 bug，见下）、`CMakeLists.txt`（mimalloc 搜索前缀）、`.gitignore`（重写） |
+| 新增 | `AGENTS.md`、`README.md`、`docs/开发新模型.md`、`models/` 脚手架（9 个文件）、`3rd-party/mimalloc/`（17 个文件） |
+| 重命名 | `config/` → `config_examples/`（16 个文件，内容未改） |
+| 删除 | `agent/`（15）、`doc/`（3）、`readme.md`、`README_zh/ja/ko.md`、`.github/workflows/compile.yml`、`.vscode/settings.json` |
+
+三处修改的具体内容：
+
+- **`src/config.hpp` 修 bug**：`syncWithFile()` 解析 `key=value` 时，修剪 `value` 误用了 `key` 的长度（`value.substr(0, key.find_last_not_of(' ') + 1)`），会把 value 截断成 key 的长度。改为各自独立 trim，并跳过不含 `=` 的行（原来会越界取 `substr`）。
+- **`CMakeLists.txt`**：新增 `list(APPEND CMAKE_PREFIX_PATH "${PROJECT_SOURCE_DIR}/3rd-party/mimalloc/Library")`。`src/CMakeLists.txt` 里是 `find_package(mimalloc CONFIG REQUIRED)`，找不到直接配置失败；官方通道是 vcpkg，本机没有 vcpkg 目录，所以把 conda-forge 的预编译包放进 `3rd-party/mimalloc`（见 §11.1）。
+- **`.gitignore`**：从 18 行重写为 10 段，忽略构建产物、具体模型开发目录、实验目录与本地备份，并对 `3rd-party/mimalloc` 与 `models/` 下的模板 DLL 做白名单（见 §3）。
+
+**已从上游移除的两项基础设施**：GitHub Actions 工作流 `.github/workflows/compile.yml`（`windows-latest` + vcpkg 编译测试）与 `.vscode/settings.json`。需要时从上游重新取回即可。
 
 ---
 
@@ -55,9 +76,9 @@ SimpleCQ 是一个面向计算机生成兵力（CGF）行为训练的深度强�
 
 ### 部署信息
 
-- 部署位置：`D:\simplecq`
 - 上游仓库：https://github.com/NanaGlutamate/simplecq （MIT License，见 `LICENSE`）
-- 部署日期：2026-12-14，克隆 master 分支（最近提交 2026-06-23）
+- 本仓库（fork）：https://github.com/hgqchn/simplecq ，默认分支 `main`，基线为上游 master `821a9ef`
+- 部署日期：2026-12-14，克隆上游 master 分支（最近提交 2026-06-23）
 - 预编译产物：Release v0.1.0 `products.zip`
   - https://github.com/NanaGlutamate/simplecq/releases/download/v0.1.0/products.zip
   - SHA256：`8509b84f4eea061a54ae05846be49fd23c6b0a3615a3918492d22d80db4b19aa`（已与 Release 摘要核对一致）
@@ -85,34 +106,50 @@ SimpleCQ 是一个面向计算机生成兵力（CGF）行为训练的深度强�
 
 ---
 
-## 3. 目录结构（本机现状）
+## 3. 目录结构
+
+### 3.1 入库内容
 
 ```
-D:\simplecq\
-├── src\                 引擎与模型源码（tinycq.cpp / model.cpp / agent.cpp / engine\ / csmodel_base.h）
-├── 3rd-party\           内置第三方库：taskflow、yaml-cpp、rapidxml-1.13（源码）+ mimalloc（conda-forge 预编译包，见 §11.1）
-├── config\              上游原始想定与模型描述文件（保持原样，未改动）
-├── bin\Release\         引擎 + 运行时依赖（约 60 个文件，约 70 MB）
-│   ├── tinycq.exe / mymodel.dll / agent.dll / mimalloc*.dll / MSVC 运行时
-│   └── gdal.dll 等      GDAL 3.11.3 及 55 个依赖（必须与 exe 同目录，见 §8）
-├── models\              模型开发根目录：模板 + 脚本 + 各原子模型（源码与运行文件同目录）+ assembled_models\
-│   ├── CMakeLists.txt / driver.cpp.template / mymodel.dll / assemble.yml   模板
-│   ├── new_model.ps1                 新建原子模型开发文件夹
-│   ├── car_phy\ car_rule\ car_move\  原子模型（bin\ + src\ + build\ + CMakeLists.txt + README.md）
-│   └── assembled_models\             组合模型（mymodel.dll + assemble.yml），含 new_assembled_model.ps1
-├── experiments\         可运行的实验，每个实验一个子目录（想定 yml + run_*.bat + logs\）
-├── docs\                本机说明文档（当前只有 02-开发新模型.md）
+simplecq\
+├── src\                 引擎与模型源码（tinycq.cpp / model.cpp / agent.cpp / engine\ / csmodel_base.h），34 个文件
+├── 3rd-party\           taskflow、yaml-cpp、rapidxml-1.13（源码）+ mimalloc（conda-forge 预编译包，见 §11.1）
+├── config_examples\     上游原始想定与模型描述文件（内容未改动，仅由 config\ 改名）
+├── models\              模型开发脚手架：模板 + 脚本（不含具体模型，见 §3.2）
+│   ├── CMakeLists.txt              【模板】原子模型工程（占位符 {{MODEL_NAME}}）
+│   ├── driver.cpp.template         【模板】最小骨架源码
+│   ├── export.h.template           【模板】导出宏头（按 <目标名>_EXPORTS 选 dllexport / dllimport）
+│   ├── new_model.ps1               脚本：新建一个原子模型开发文件夹
+│   ├── mymodel.dll / assemble.yml  【模板】组合模型 DLL 与接线描述
+│   └── assembled_models\
+│       ├── mymodel.dll / assemble.yml      【模板】
+│       └── new_assembled_model.ps1         脚本：新建一个组合模型文件夹
+├── docs\                开发新模型.md
 ├── scripts\             训练脚本（ipynb）：多进程、向量化环境、2v2 自博弈
-├── build_vs\            引擎的 VS2022 构建目录（8.8 MB，留着可增量编译）
+├── AGENTS.md            两类 yml 的校验规则与仓库目录约定
 ├── CMakeLists.txt / CMakePresets.json / CMakeSettings.json / vcpkg.json
-└── .gitignore
+├── .clang-format / .gitignore / LICENSE
+└── README.md            本文件
 ```
+
+### 3.2 不入库内容（`.gitignore`）
+
+以下内容只存在于本机，克隆仓库后需要自行构建或重建：
+
+| 路径 | 说明 |
+|---|---|
+| `bin\` | 引擎产物与运行时依赖（`tinycq.exe` / `mymodel.dll` / `agent.dll` / mimalloc / GDAL 3.11.3 及 55 个依赖），约 70 MB |
+| `build_vs\` | 引擎的 VS2022 构建目录 |
+| `models\car_phy\`、`car_move\`、`car_rule\`、`test\` | 具体原子模型（源码 + `bin\` + `build\` + `CMakeLists.txt` + `README.md`） |
+| `models\assembled_models\car\`、`car_rule\`、`test\` | 具体组合模型（`mymodel.dll` + `assemble.yml`） |
+| `models\*\build\`、`models\*\bin\` | 任何模型目录下的构建产物与运行文件 |
+| `experiments\` | 具体实验（想定 yml + `run_*.bat` + `logs\` + `engine.ini`） |
+| `.backup\`、`.workbuddy\` | 本地备份与工具目录 |
 
 要点：
 
-- 本次部署对上游文件的改动全部是"新增"，没有修改任何原有文件；`bin/`、`*.dll`、`*.exe` 已被 `.gitignore` 忽略。
 - 车辆模型的原始源码在 `D:\仿真平台\cqsim_车辆模型代码\CarPhyModel_new-wsf_ap\`，改动前的版本统一放在该目录的 `backup\` 下；`models\car_phy\src\` 是拷进本仓库的当前版本。
-- 2026-12-14 起 `models_src\` 已合并进 `models\` 并删除：一个原子模型一个文件夹（`bin\` + `src\` + `build\` + `CMakeLists.txt` + `README.md`），每个模型是独立 CMake 工程，产物直接输出到自己的 `bin\`；组合模型统一放 `models\assembled_models\<名字>\`。备份在 `.backup\20261214-models-merge\`。
+- 2026-12-14 起 `models_src\` 已合并进 `models\` 并删除：一个原子模型一个文件夹（`bin\` + `src\` + `build\` + `CMakeLists.txt` + `README.md`），每个模型是独立 CMake 工程，产物直接输出到自己的 `bin\`；组合模型统一放 `models\assembled_models\<名字>\`。
 - 目录治理说明（mimalloc 依赖位置）见 §11。
 
 ---
@@ -135,13 +172,24 @@ D:\simplecq\
 | `agent.cpp` / `mysock.cpp` / `mysock.hpp` | 代理模型与 socket 通信（`Link::link` / `sendValue` / `getValue`，以 `\n` 结尾分帧） |
 | `gym_interface.py` | Python 侧类 Gym 通信接口（`bind` / `listen` / `accept`） |
 | `tinycq.cpp` | 主程序，启动命令行窗口 |
-| `test.cpp` / `main.cpp` | 引擎测试程序 / 暂时弃用 |
+| `test.cpp` | 引擎测试程序。注意里面 `processCommand("l D:/Desktop/FinalProj/Code/simplecq/config/scene_carbattle.yml")` 写死了上游作者的机器路径，直接编译运行会加载失败 |
+| `main.cpp` | 早期试验程序，include 的 `thread_pool.hpp` / `taskgraph.hpp` 全文注释；**未加入任何编译目标** |
 | `parseany.hpp` | 解析 `init_value` 的 XML（`<c>` 嵌套 map、`<li>` 同类型列表、基本类型），并提供 `toXML` |
 | `printcsvaluemap.hpp` | 打印 `CSValueMap` |
 | `datatransform.hpp` | `TransformInfo`：主题字段提取与改名 |
 | `dowithcatch.hpp` | 统一的异常捕获包装 |
-| `agentrpc/` | 暂时弃用（只有 `CMakeLists.txt`，缺 gRPC 生成代码，见 §9） |
-| `destributed/` / `tools/` | 分布式与工具代码 |
+| `config.hpp` | `Config`：读写 `key=value` 配置文件（`engine/console.hpp` 用它读 `engine.ini`）。本仓库修了 value 修剪的 bug（见 §0） |
+| `stringprocess.hpp` | `tools::mystr` 字符串工具（`join` 等），被 `printcsvaluemap.hpp` / `profile.hpp` 用 |
+| `anyprocess.hpp` | `tools::myany`：`std::any` 访问辅助与未知类型兜底，被 `printcsvaluemap.hpp` / `destributed/anyserialize.hpp` 用 |
+| `profile.hpp` | `Profiler`：需定义 `__ENABLE_PROFILE` 才生效（顶层 `CMakeLists.txt` 里默认注释掉） |
+| `cq_agent.proto` | gRPC 接口定义；`agentrpc/CMakeLists.txt` 全文注释，没有生成代码 |
+| `destributed/anyserialize.cpp` / `.hpp` | 分布式序列化，**未加入任何编译目标** |
+| `tools/overloaded.hpp` | `overloaded` 辅助模板，仅 `destributed/anyserialize.hpp` 用 |
+| `agentrpc/` | 暂时弃用（只有全文注释的 `CMakeLists.txt`，缺 gRPC 生成代码，见 §9） |
+| `thread_pool.hpp` / `taskgraph.hpp` | **全文注释掉的草稿**（不是空文件），无人 include |
+| `view.hpp` | 未完成的草稿（引用未声明的 `Dense<Ty>`、末尾 `DenseObjectLayout get` 语法不完整），无人 include |
+
+`src/CMakeLists.txt` 实际编译的目标只有 5 个：`test`、`tinycq`（可执行）、`mymodel`、`agent`（动态库）、`yaml`（静态库）。
 
 ### `src/engine/`
 
@@ -151,8 +199,7 @@ D:\simplecq\
 | `modelmanager.hpp` | `ModelEntity`、`ModelManager`（`loadDll` / `createModel` / `createDynamicModel`）。创建实例时依次 `SetID` → `SetForceSideID` → `SetLogFun` → `SetCommonCallBack` → `Init(value)`；`Init` 返回 false 会抛 `init function return false` |
 | `console.hpp` / `console.cpp` | `Scene`（位置范围、实体状态、字符画布）、`ConsoleApp`（命令回调、`replMode()`、`loadFile()`、`draw()`） |
 | `callback.hpp` | `CallbackHandler`：日志（`[{src}-{level}]: {msg}`，`level < log_level` 时丢弃）、`createModelCommands`、`commonCallBack`（动态创建实体 `CreateEntity`） |
-| `coroutined.hpp` | 协程版发布订阅管理器与 `SimEngine`（实验性） |
-| `thread_pool.hpp` / `taskgraph.hpp` / `tinyffi.hpp` / `view.hpp` | 空文件 / 未使用 |
+| `coroutined.hpp` | 协程版发布订阅管理器与 `SimEngine`（实验性），仅 `test.cpp` 使用 |
 
 ---
 
@@ -189,9 +236,9 @@ topics:
 
 | 文件 | 场景 | 依赖的 DLL |
 |---|---|---|
-| `config\navigation.yml` | 无人机协同侦察 | mymodel、agent、**fobidden_area** |
-| `config\scene_carbattle.yml` | 车辆对抗 | mymodel、**attackside** |
-| `config\scene_planebattle2v2_self_learning.yml` | 2v2 空战自博弈 | mymodel、agent、**aamissile_model** |
+| `config_examples\navigation.yml` | 无人机协同侦察 | mymodel、agent、**fobidden_area** |
+| `config_examples\scene_carbattle.yml` | 车辆对抗 | mymodel、**attackside** |
+| `config_examples\scene_planebattle2v2_self_learning.yml` | 2v2 空战自博弈 | mymodel、agent、**aamissile_model** |
 
 加粗的是当前缺失的原子模型 DLL。
 
@@ -314,14 +361,14 @@ models:
 ```
 
 ```yaml
-# D:\simplecq\experiments\car_1v1\car_1v1.yml（car_dem\car_dem.yml 同理）
+# D:\simplecq\experiments\car_dem\car_dem.yml
 model_types:
-    -   model_type_name: car
+    -   model_type_name: Car
         dll_path: "D:/simplecq/models/assembled_models/car/mymodel.dll"
         output_movable: false
 ```
 
-> 2026-12-14 重组后实测：`car_dem` 想定跑 20 帧通过（`car_phy` + `car_move` 均从新路径加载，`car.xml` 从 `models\car_phy\bin\` 读到）。
+> 2026-12-14 重组后实测：`car_dem` 想定跑 20 / 30 / 200 帧均通过（`car_phy` + `car_move` 从新路径加载，`car.xml` 从 `models\car_phy\bin\` 读到）。
 
 ---
 
@@ -336,7 +383,9 @@ cmake --preset ninja-multi-vcpkg
 cmake --build --preset ninja-vcpkg-release
 ```
 
-产物在 `bin/Release/`：`tinycq.exe`、`mymodel.dll`、`agent.dll`。GitHub Actions 工作流 `.github/workflows/compile.yml` 在 `windows-latest` 上用同样的 preset。
+产物在 `bin/Release/`：`tinycq.exe`、`mymodel.dll`、`agent.dll`。
+
+> 上游的 GitHub Actions 工作流 `.github/workflows/compile.yml` 在 `windows-latest` 上用同样的 preset；本仓库未保留该工作流（见 §0）。
 
 ### 9.2 引擎（本机实测：VS2022 生成器 + conda-forge mimalloc）
 
@@ -349,14 +398,14 @@ cmake -S D:\simplecq -B D:\simplecq\build_vs -G "Visual Studio 17 2022" -A x64
 # 2) 编译（只编 tinycq 和 mymodel，agent 缺 gRPC 生成代码编不了）
 cmake --build D:\simplecq\build_vs --target tinycq mymodel --config Release
 
-# 3) 把新 mymodel.dll 放到模型目录
-copy D:\simplecq\bin\Release\mymodel.dll D:\simplecq\models\car\
+# 3) 把新 mymodel.dll 放到组合模型目录
+copy D:\simplecq\bin\Release\mymodel.dll D:\simplecq\models\assembled_models\<组合名>\
 ```
 
 要点：
 
 - 产物输出到 `bin\Release\`（顶层 `CMakeLists.txt` 把 `CMAKE_RUNTIME_OUTPUT_DIRECTORY` 设为 `bin`，VS 多配置生成器自动加 `Release\`）。
-- **`agent.dll` 编不出来**：`src\agentrpc\` 只有 `CMakeLists.txt`，没有 `cq_agent.pb.cc` 等 gRPC 生成代码（`GRPC_GEN_SRC` 为空），而 `src\agent.cpp` 依赖它们。`bin\Release\` 里现存的 `agent.dll` 是上游预编译包自带的，重新编译时不要覆盖。
+- **`agent.dll` 编不出来**：`src\agentrpc\` 只有全文注释的 `CMakeLists.txt`，没有 `cq_agent.pb.cc` 等 gRPC 生成代码（`GRPC_GEN_SRC` 为空），而 `src\agent.cpp` 依赖它们。`bin\Release\` 里现存的 `agent.dll` 是上游预编译包自带的，重新编译时不要覆盖。
 - 新 `tinycq.exe` 动态链接 `mimalloc.dll`，沿用 `bin\Release\` 里原有的那份即可（实测正常）。
 - 编译副产物 `yaml.lib` / `mymodel.lib` / `mymodel.exp` 也在 `bin\Release\`，运行时用不到，可删。
 - `build_vs\`（约 9 MB）是本次构建目录，留着可增量编译。
@@ -364,18 +413,20 @@ copy D:\simplecq\bin\Release\mymodel.dll D:\simplecq\models\car\
 ### 9.3 模型（`models\<模型名>\`，一个模型一个独立工程）
 
 ```powershell
-cd D:\simplecq\models\car_move          # 或 car_rule / car_phy
+cd D:\simplecq\models\car_move          # 或 car_rule / car_phy / test
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --target combat --config Release    # car_rule 用 rule，car_phy 用 CarPhyModel
+cmake --build build --target combat --config Release    # car_rule 用 rule，car_phy 用 CarPhyModel，test 用 test
 ```
 
 - 每个模型文件夹自带 `CMakeLists.txt`，只描述自己那个目标；产物**直接输出到同级的 `bin\`**（Release 也不再生成 `Release\` 子目录），构建完直接就位。
 - 引擎接口头用相对路径 `${CMAKE_CURRENT_SOURCE_DIR}/../../src`，换机器 / 换盘符不用改。
-- 新增模型用脚本：`powershell -ExecutionPolicy Bypass -File D:\simplecq\models\new_model.ps1 -Name <模型名>`（详见 [docs/02-开发新模型.md](docs/02-开发新模型.md)）。
-- `CarPhyModel` 目标依赖 GDAL（`wsf.hpp` 用它读 DEM），默认 `GDAL_ROOT=C:/ProgramData/anaconda3/envs/SR/Library`；找不到 GDAL 时只跳过该目标。
-- 编译 `CarPhyModel` 链接的 `gdal.lib` 只是**导入库**，实现代码在 `gdal.dll` 里，运行时必须配它自己的 `gdal.dll` 与同版本依赖（本机用 conda SR 环境的 GDAL 3.11.3）。`D:\dev\GDAL-2.0.35` 是另一套（导入库 `gdal_i.lib`、DLL `gdal202.dll`），**不能直接配已编译好的模型**，要用它得重新编译。
-- `CarPhyModel` 按原工程设置：Release 也带调试信息并关闭优化（`/Zi -Od -Ob0`），C++20；car_rule / car_move 用 C++23。
-- 2026-12-14 实测：新布局下三个模型均能 `--config Release` 编出 DLL，分别落到 `models\car_phy\bin\CarPhyModel.dll`、`models\car_rule\bin\rule.dll`、`models\car_move\bin\combat.dll`。
+- 新增模型用脚本：`powershell -ExecutionPolicy Bypass -File D:\simplecq\models\new_model.ps1 -Name <模型名>`（详见 [docs/开发新模型.md](docs/开发新模型.md)）。
+- **目标名必须等于模型名**：CMake 靠目标名自动定义 `<目标名>_EXPORTS`，脚手架生成的 `src\<模型名>_export.h` 据此决定 dllexport / dllimport；改名会让导出宏退化成 dllimport，导出表里就没有 `CreateModelObject` / `DestroyMemory` 了。`car_phy` / `car_rule` / `car_move` 是历史例外（目标名 `CarPhyModel` / `rule` / `combat` 与目录名不同）。
+- `CarPhyModel` 目标依赖 GDAL（`wsf.hpp` 用它读 DEM），默认 `GDAL_ROOT` 指向**随模型提供的 `models\car_phy\3rd-party\gdal\`**（GDAL 3.11.3 的 26 个头 + `gdal.lib`），用 `find_path` / `find_library` + `NO_DEFAULT_PATH` 查找，找不到直接 `FATAL_ERROR`（不会悄悄链到别的 GDAL 版本）。换安装位置传 `-DGDAL_ROOT=<前缀>`。
+- 编译 `CarPhyModel` 链接的 `gdal.lib` 只是**导入库**，实现代码在 `gdal.dll` 里，运行时必须配它自己的 `gdal.dll` 与同版本依赖，由引擎目录 `bin\Release\` 提供（本机 GDAL 3.11.3）。`D:\dev\GDAL-2.0.35` 是另一套（导入库 `gdal_i.lib`、DLL `gdal202.dll`），**不能直接配已编译好的模型**，要用它得重新编译。
+- C++ 标准：`car_phy` 目标按原工程设 `CXX_STANDARD 20`（工程级是 23）；`car_rule` / `car_move` / 脚手架模板用 C++23。`car_phy` 的 Release 也带调试信息并关闭优化（`/Zi -Od -Ob0`）。
+- `car_phy` 的源码用 `file(GLOB_RECURSE)` 收集，**新增 `.cpp` 后要重新 `cmake -S . -B build`**，只跑 `--build` 不生效。
+- 2026-12-14 实测：新布局下四个模型均能 `--config Release` 编出 DLL，分别落到 `models\car_phy\bin\CarPhyModel.dll`、`models\car_rule\bin\rule.dll`、`models\car_move\bin\combat.dll`、`models\test\bin\test.dll`。
 
 ---
 
@@ -391,7 +442,7 @@ cmake --build build --target combat --config Release    # car_rule 用 rule，ca
 
 ---
 
-## 11. 目录治理建议（2026-12-14 核对）
+## 11. 目录治理（2026-12-14 核对）
 
 ### 11.1 mimalloc 已移入 `3rd-party\mimalloc\`
 
@@ -412,22 +463,24 @@ cmake --build build --target combat --config Release    # car_rule 用 rule，ca
 - `src/CMakeLists.txt` 的 `file(GLOB_RECURSE YAML_SRC ../3rd-party/yaml-cpp/**.cpp)` 只匹配 `yaml-cpp` 子目录；mimalloc 包里没有任何 `.cpp`（只有一个 `etc\conda\test-files\...\test.c`），即使将来有人把 GLOB 放宽成 `3rd-party/**.cpp` 也不会误编。
 - 运行时不需要它：`bin\Release\` 自带 `mimalloc.dll` / `mimalloc-redirect.dll`；编模型（`models\*`）也不需要。
 
-需要留意的一点：它是**预编译二进制**，和 `3rd-party` 里其余"随仓库编译的源码"性质不同。如果要入库，注意 `.gitignore` 目前只忽略 `/bin/`、`/build/`、`/out/`、`/.vs/`、`/.cache/`；`3rd-party/mimalloc/`（含 `mimalloc.conda` 下载缓存）、`build_vs/`、`models/*/build/` 是否忽略，取决于这个仓库是否要发布。
+它是**预编译二进制**，和 `3rd-party` 里其余"随仓库编译的源码"性质不同，因此 `.gitignore` 在忽略 `*.dll` / `*.exe` / `*.pdb` 之后，用 `!/3rd-party/**/*.dll` 等白名单把它重新纳入版本控制（否则别人克隆后 `find_package(mimalloc)` 找不到，根 `CMakeLists.txt` 无法配置）。
 
 ### 11.2 `models_src\` 已合并进 `models\`（2026-12-14 已完成）
 
 原布局是"源码 `models_src\<模型>\` + 产物 `models\<模型>\`"两处分散，且 `models_src/CMakeLists.txt` 一个文件管三个目标、输出目录硬编码 `D:/simplecq`。现已合并为**一个 `models\`**：
 
 - 一个原子模型一个文件夹：`models\<模型名>\{bin, src, build, CMakeLists.txt, README.md}`，每个模型是独立 CMake 工程，产物直接输出到自己的 `bin\`。
-- 现有三个原子模型：`car_phy`（车辆物理模型 `CarPhyModel.dll`）、`car_rule`（规则行为模型 `rule.dll`）、`car_move`（简单移动行为模型 `combat.dll`）。目录名改了，DLL 名保持不变。
-- 组合模型统一放 `models\assembled_models\<名字>\`（`mymodel.dll` + `assemble.yml`），现有 `car`、`car_rule` 两个。
-- `models\` 根目录放模板与脚本：`CMakeLists.txt`（原子模型工程模板，占位符 `{{MODEL_NAME}}`，未替换时 configure 会 `FATAL_ERROR`）、`driver.cpp.template`、`mymodel.dll`、`assemble.yml`、`new_model.ps1`；`assembled_models\` 根目录放 `mymodel.dll`、`assemble.yml`、`new_assembled_model.ps1`。
-- `models_src\` 已删除；改动前的完整副本在 `.backup\20261214-models-merge\`。
+- 现有四个原子模型：`car_phy`（车辆物理模型 `CarPhyModel.dll`）、`car_rule`（规则行为模型 `rule.dll`）、`car_move`（简单移动行为模型 `combat.dll`）、`test`（流程自测计时器 `test.dll`）。目录名改了，DLL 名保持不变。
+- 组合模型统一放 `models\assembled_models\<名字>\`（`mymodel.dll` + `assemble.yml`），现有 `car`、`car_rule`、`test` 三个。
+- `models\` 根目录放模板与脚本：`CMakeLists.txt`（原子模型工程模板，占位符 `{{MODEL_NAME}}`，未替换时 configure 会 `FATAL_ERROR`）、`driver.cpp.template`、`export.h.template`、`mymodel.dll`、`assemble.yml`、`new_model.ps1`；`assembled_models\` 根目录放 `mymodel.dll`、`assemble.yml`、`new_assembled_model.ps1`。这些是**入库的**；上面四个原子模型与三个组合模型**不入库**（见 §3.2）。
+- `models_src\` 已删除。
 - 遗留提醒：`models\car_phy\src\platform\cq\CarPhyModel\CMakeLists.txt` 是原工程残留，依赖未定义的 `MODEL_SRC` / `PROJ_NAME`，不要对它 `add_subdirectory`。
 
 ---
 
 ## 12. 已知限制汇总
+
+> 车辆模型（`car_phy` / `car_rule` / `car_move`）与实验目录不入库（见 §3.2），下面几条是本机实测结论，供参考。
 
 - **一炮必杀**（1v1）：`125mmHE` 的 `damageTable = {5, 10, 30}`，直接命中时爆炸点距损伤部件约 1 m ≤ 5 m，直接判 `KK`。要拉长交战需改 `AmmunitionDamageFactory` 的毁伤表或给 `Block` 配更大尺寸。
 - **无随机种子**：`models\car_phy\src\model\tools\myrandom.hpp` 的 `rand()` 不接受外部种子，同一想定每次结果不同，不可复现。
@@ -437,16 +490,20 @@ cmake --build build --target combat --config Release    # car_rule 用 rule，ca
 - **速度上不去**：受坡度与转向双重约束，`MAX_CLIMBING_ACCELERATION` 必须大于重力沿坡分量（`g·sinθ`），否则陡坡停车（本次从 1 调到 6 才跑起来，原 `car.xml` 缺该字段默认为 0）。
 - **起步朝向固定**：车头初始朝局部 x 正方向（北）；目标在侧后方时会先低速转向，这是 `FOLLOW_ROAD` 的速度公式决定的。
 - **路径规划是简化版**：A* 障碍只来自 DEM 坡度（阈值 0.32），网格步长不小于 10 m，车半径 5 m；DEM 为 30 m 分辨率时坡度被低估，障碍判定偏少。
+- **FOLLOW_ROAD 除零**（未修）：`models/car_phy/src/model/hull/carhull.cpp` 里 `auto routeDirNorm = routeDir / routeDis;` 没防 `routeDis == 0`，A* 路径出现重合点时会得 NaN 并污染速度与位置（1v1 实跑中出现过一次，未稳定复现）。
 - **XML double 精度**：`init_value` 的 `double` 用 `stof` 解析，经纬度约 1e-5 度（≈1 m）误差。
+- **`load` 会重置 dt**：`ConsoleApp::loadFile()` 首行 `engine.clear()` 会把 `dt` 复位为默认 100 ms，所以 `set dt` 必须写在 `load` **之后**（`set logfile` 不受影响，可放 `load` 前）。
 - **轨迹日志量**：每帧一行，1200 帧约 2400 行（含指令行），跑长仿真注意文件大小。
 - **`agent.dll` 无法重编**：缺 gRPC 生成代码（见 §9.2）。
 - **`rlmodel` 缺失**：训练 notebook 无法直接运行（见 §10.1）。
+- **`src/test.cpp` 写死上游路径**：编译能过，运行会加载失败（见 §6）。
 
 ---
 
 ## 13. 参考
 
 - 上游仓库：https://github.com/NanaGlutamate/simplecq ；Release 页：https://github.com/NanaGlutamate/simplecq/releases
-- 本机文档：`docs\02-开发新模型.md`
-- 已合并并删除的原文档（内容已并入本文件）：`README_zh.md`、`doc\README_Detailed.md`、`doc\SimpleCQ .md`、`doc\image.png`、`docs\01-部署与使用.md`、`docs\04-模型加载机制与目录约定.md`、`docs\README.md`、`experiments\README.md`、`experiments\car_dem\README.md`、`experiments\car_1v1\README.md`、`experiments\car_rule\README.md`
+- 本仓库（fork）：https://github.com/hgqchn/simplecq
+- 本机文档：`docs\开发新模型.md`
+- 已合并并删除的原文档（内容已并入本文件）：`readme.md`、`README_zh.md`、`doc\README_Detailed.md`、`doc\SimpleCQ .md`、`doc\image.png`、`docs\01-部署与使用.md`、`docs\04-模型加载机制与目录约定.md`、`docs\README.md`、`experiments\README.md`、`experiments\car_dem\README.md`、`experiments\car_1v1\README.md`、`experiments\car_rule\README.md`
 - 仓库约定与 yml 校验规则：`AGENTS.md`
